@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>streamwise-mobility · Real-Time Fleet Streaming</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #040810;
+    --panel:     #080f1c;
+    --border:    #0f2040;
+    --accent:    #00d4ff;
+    --green:     #00ff88;
+    --amber:     #ffaa00;
+    --red:       #ff3355;
+    --purple:    #8855ff;
+    --text:      #c8dff0;
+    --muted:     #4a6a88;
+    --mono:      'IBM Plex Mono', monospace;
+    --sans:      'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Grid bg ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 32px 24px; }
+
+  /* ── Header ── */
+  header {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    margin-bottom: 40px; flex-wrap: wrap; gap: 16px;
+  }
+  .logo { display: flex; align-items: center; gap: 14px; }
+  .logo-icon {
+    width: 48px; height: 48px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--purple) 100%);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; flex-shrink: 0;
+  }
+  h1 { font-family: var(--sans); font-size: 28px; font-weight: 800; letter-spacing: -0.5px; }
+  h1 span { color: var(--accent); }
+  .tagline { font-size: 11px; color: var(--muted); margin-top: 2px; letter-spacing: 2px; text-transform: uppercase; }
+
+  .live-badge {
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(0,255,136,.08); border: 1px solid rgba(0,255,136,.2);
+    border-radius: 20px; padding: 6px 14px; font-size: 11px; color: var(--green);
+    letter-spacing: 1px; text-transform: uppercase; font-weight: 600;
+  }
+  .pulse {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .4; transform: scale(0.7); }
+  }
+
+  /* ── KPI row ── */
+  .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 32px; }
+  .kpi {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 18px 16px;
+    position: relative; overflow: hidden;
+    transition: border-color .2s;
+  }
+  .kpi::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: var(--accent-color, var(--accent));
+  }
+  .kpi-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 8px; }
+  .kpi-value { font-family: var(--sans); font-size: 30px; font-weight: 800; color: var(--accent-color, var(--accent)); line-height: 1; }
+  .kpi-sub { font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+  /* ── Section ── */
+  .section-title {
+    font-size: 11px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+  }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  /* ── Architecture diagram ── */
+  .arch-container { margin-bottom: 32px; }
+  .arch {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 28px; overflow-x: auto;
+  }
+
+  .arch-flow { display: flex; align-items: center; justify-content: center; gap: 0; flex-wrap: nowrap; min-width: 900px; }
+
+  .arch-node {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    min-width: 110px; cursor: pointer;
+    transition: transform .2s;
+  }
+  .arch-node:hover { transform: translateY(-4px); }
+  .arch-node:hover .node-box { border-color: var(--node-color); box-shadow: 0 0 20px rgba(0,0,0,.5); }
+
+  .node-box {
+    width: 80px; height: 80px; border-radius: 14px;
+    border: 2px solid var(--border);
+    background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; transition: all .2s;
+    position: relative;
+  }
+  .node-icon { font-size: 26px; }
+  .node-tech { font-size: 8px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+  .node-label { font-size: 11px; color: var(--text); text-align: center; font-weight: 600; }
+
+  .arch-arrow {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 0 4px; min-width: 60px;
+  }
+  .arrow-line {
+    height: 2px; width: 100%; position: relative; overflow: visible;
+  }
+  .arrow-track {
+    height: 2px; background: var(--border); width: 100%; border-radius: 1px; position: relative;
+  }
+  .arrow-dot {
+    position: absolute; top: -4px; left: 0%;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent);
+    animation: slide 2s linear infinite;
+  }
+  @keyframes slide { from { left: 0% } to { left: calc(100% - 10px) } }
+  .arrow-label { font-size: 9px; color: var(--muted); letter-spacing: 1px; white-space: nowrap; }
+  .arrow-head { color: var(--accent); font-size: 14px; margin-left: -8px; line-height: 1; }
+
+  /* ── Pipeline details ── */
+  .pipeline-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 32px; }
+  @media (max-width: 800px) { .pipeline-grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px;
+  }
+  .card-title {
+    font-family: var(--sans); font-weight: 700; font-size: 14px;
+    margin-bottom: 14px; display: flex; align-items: center; gap: 8px;
+  }
+  .badge {
+    font-size: 9px; padding: 2px 8px; border-radius: 10px;
+    text-transform: uppercase; letter-spacing: 1px; font-weight: 600;
+    font-family: var(--mono);
+  }
+  .badge-blue { background: rgba(0,212,255,.1); color: var(--accent); border: 1px solid rgba(0,212,255,.2); }
+  .badge-green { background: rgba(0,255,136,.1); color: var(--green); border: 1px solid rgba(0,255,136,.2); }
+  .badge-amber { background: rgba(255,170,0,.1); color: var(--amber); border: 1px solid rgba(255,170,0,.2); }
+  .badge-red   { background: rgba(255,51,85,.1);  color: var(--red);   border: 1px solid rgba(255,51,85,.2); }
+  .badge-purple{ background: rgba(136,85,255,.1); color: var(--purple); border: 1px solid rgba(136,85,255,.2); }
+
+  .code-block {
+    background: #020609; border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px; font-size: 11px;
+    line-height: 1.7; overflow-x: auto; white-space: pre;
+    color: #88aacc;
+  }
+  .hl-kw  { color: #ff6688; }
+  .hl-fn  { color: var(--accent); }
+  .hl-str { color: var(--green); }
+  .hl-cmt { color: var(--muted); font-style: italic; }
+  .hl-num { color: var(--amber); }
+
+  /* ── Simulated metrics chart ── */
+  .chart-card { margin-bottom: 32px; }
+  .chart-inner { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 8px; }
+  .chart-title { font-family: var(--sans); font-weight: 700; font-size: 14px; }
+  .chart-legend { display: flex; gap: 16px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--muted); }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  .chart-svg-wrap { position: relative; }
+  svg.chart { width: 100%; height: 180px; overflow: visible; }
+  .chart-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .chart-area { opacity: .12; }
+  .chart-grid line { stroke: var(--border); stroke-width: 1; }
+  .chart-axis text { fill: var(--muted); font-family: var(--mono); font-size: 9px; }
+
+  /* ── Alert feed ── */
+  .alerts-section { margin-bottom: 32px; }
+  .alerts-list { display: flex; flex-direction: column; gap: 8px; }
+  .alert-item {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 16px;
+    display: flex; align-items: center; gap: 14px;
+    animation: slideIn .3s ease;
+  }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+  .alert-icon { font-size: 18px; flex-shrink: 0; }
+  .alert-body { flex: 1; }
+  .alert-title { font-size: 12px; font-weight: 600; color: var(--text); }
+  .alert-detail { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .alert-time { font-size: 10px; color: var(--muted); flex-shrink: 0; }
+  .alert-sev { font-size: 9px; padding: 2px 7px; border-radius: 8px; font-weight: 700; letter-spacing: 1px; flex-shrink: 0; }
+
+  /* ── Feature matrix ── */
+  .feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 32px; }
+  .feature-card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px;
+  }
+  .feature-icon { font-size: 22px; margin-bottom: 8px; }
+  .feature-title { font-family: var(--sans); font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+  .feature-desc { font-size: 11px; color: var(--muted); line-height: 1.6; }
+  .feature-tag { margin-top: 10px; }
+
+  /* ── File tree ── */
+  .filetree {
+    background: #020609; border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px; font-size: 11px;
+    line-height: 2; color: var(--text);
+  }
+  .ft-dir { color: var(--accent); }
+  .ft-file { color: var(--text); }
+  .ft-desc { color: var(--muted); font-size: 10px; }
+
+  /* ── Tabs ── */
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; flex-wrap: wrap; }
+  .tab {
+    padding: 6px 14px; border-radius: 6px; font-size: 11px;
+    cursor: pointer; border: 1px solid var(--border);
+    background: transparent; color: var(--muted);
+    transition: all .15s; font-family: var(--mono);
+  }
+  .tab.active { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--panel); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🚛</div>
+      <div>
+        <h1>streamwise<span>-mobility</span></h1>
+        <div class="tagline">Real-Time Fleet Streaming · Kafka + Spark + Delta Lake</div>
+      </div>
+    </div>
+    <div class="live-badge"><div class="pulse"></div>LIVE SIMULATION</div>
+  </header>
+
+  <!-- KPIs -->
+  <div class="kpi-row" id="kpiRow">
+    <div class="kpi" style="--accent-color: var(--accent)">
+      <div class="kpi-label">Vehicles Active</div>
+      <div class="kpi-value" id="kpiVehicles">50</div>
+      <div class="kpi-sub">across 5 routes</div>
+    </div>
+    <div class="kpi" style="--accent-color: var(--green)">
+      <div class="kpi-label">Msgs / sec</div>
+      <div class="kpi-value" id="kpiMps">100</div>
+      <div class="kpi-sub">to fleet.telemetry.raw</div>
+    </div>
+    <div class="kpi" style="--accent-color: var(--amber)">
+      <div class="kpi-label">Avg Speed</div>
+      <div class="kpi-value" id="kpiSpeed">84</div>
+      <div class="kpi-sub">km/h fleet-wide</div>
+    </div>
+    <div class="kpi" style="--accent-color: var(--red)">
+      <div class="kpi-label">Active Alerts</div>
+      <div class="kpi-value" id="kpiAlerts">0</div>
+      <div class="kpi-sub">in last 5-min window</div>
+    </div>
+    <div class="kpi" style="--accent-color: var(--purple)">
+      <div class="kpi-label">Ingest Lag</div>
+      <div class="kpi-value" id="kpiLag">12</div>
+      <div class="kpi-sub">ms avg latency</div>
+    </div>
+    <div class="kpi" style="--accent-color: #ff8800)">
+      <div class="kpi-label">Late Events</div>
+      <div class="kpi-value" id="kpiLate">5%</div>
+      <div class="kpi-sub">within watermark</div>
+    </div>
+  </div>
+
+  <!-- Architecture Diagram -->
+  <div class="arch-container">
+    <div class="section-title">Pipeline Architecture</div>
+    <div class="arch">
+      <div class="arch-flow">
+
+        <div class="arch-node" title="Python producer simulating 50 vehicles" style="--node-color: var(--green)">
+          <div class="node-box" style="--node-color:var(--green)">
+            <span class="node-icon">🚛</span>
+            <span class="node-tech">Python</span>
+          </div>
+          <span class="node-label">Fleet<br>Producer</span>
+        </div>
+
+        <div class="arch-arrow">
+          <div class="arrow-line">
+            <div class="arrow-track"><div class="arrow-dot" style="background:var(--green)"></div></div>
+          </div>
+          <span class="arrow-label">JSON · lz4</span>
+        </div>
+
+        <div class="arch-node" title="Redpanda: Kafka-compatible, zero-JVM" style="--node-color: var(--accent)">
+          <div class="node-box">
+            <span class="node-icon">⚡</span>
+            <span class="node-tech">Redpanda</span>
+          </div>
+          <span class="node-label">Kafka<br>Broker</span>
+        </div>
+
+        <div class="arch-arrow">
+          <div class="arrow-line">
+            <div class="arrow-track"><div class="arrow-dot" style="animation-delay:.4s"></div></div>
+          </div>
+          <span class="arrow-label">readStream</span>
+        </div>
+
+        <div class="arch-node" title="Spark Structured Streaming on Databricks" style="--node-color: var(--amber)">
+          <div class="node-box">
+            <span class="node-icon">🔥</span>
+            <span class="node-tech">Databricks</span>
+          </div>
+          <span class="node-label">Spark<br>Streaming</span>
+        </div>
+
+        <div class="arch-arrow">
+          <div class="arrow-line">
+            <div class="arrow-track"><div class="arrow-dot" style="background:var(--amber);animation-delay:.8s"></div></div>
+          </div>
+          <span class="arrow-label">writeStream</span>
+        </div>
+
+        <div class="arch-node" title="Delta Lake on S3/MinIO" style="--node-color: var(--purple)">
+          <div class="node-box">
+            <span class="node-icon">🔷</span>
+            <span class="node-tech">Delta Lake</span>
+          </div>
+          <span class="node-label">Silver &<br>Gold Tables</span>
+        </div>
+
+        <div class="arch-arrow">
+          <div class="arrow-line">
+            <div class="arrow-track"><div class="arrow-dot" style="background:var(--red);animation-delay:1.2s"></div></div>
+          </div>
+          <span class="arrow-label">fleet.alerts</span>
+        </div>
+
+        <div class="arch-node" title="FastAPI SSE alert server" style="--node-color: var(--red)">
+          <div class="node-box">
+            <span class="node-icon">🚨</span>
+            <span class="node-tech">FastAPI</span>
+          </div>
+          <span class="node-label">Alert<br>API</span>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Pipeline Code Detail -->
+  <div class="pipeline-grid">
+
+    <div class="card">
+      <div class="card-title">🌊 Watermark + Late Data <span class="badge badge-amber">KEY CONCEPT</span></div>
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab(this,'wm','code')">Pipeline Code</button>
+        <button class="tab" onclick="switchTab(this,'wm','explain')">Explained</button>
+      </div>
+      <div id="wm-code" class="tab-panel active">
+        <div class="code-block"><span class="hl-cmt"># Declare event-time watermark</span>
+<span class="hl-cmt"># Spark waits 5min past max event_time</span>
+<span class="hl-cmt"># before finalising each window.</span>
+
+wm_df = (
+  parsed_df
+  .<span class="hl-fn">withWatermark</span>(
+    <span class="hl-str">"event_time"</span>,
+    <span class="hl-str">"5 minutes"</span>  <span class="hl-cmt"># late tolerance</span>
+  )
+)
+
+<span class="hl-cmt"># Tumbling 5-min window</span>
+agg = wm_df.<span class="hl-fn">groupBy</span>(
+  F.<span class="hl-fn">window</span>(<span class="hl-str">"event_time"</span>,<span class="hl-str">"5 minutes"</span>),
+  <span class="hl-str">"route_id"</span>
+).<span class="hl-fn">agg</span>(
+  F.<span class="hl-fn">avg</span>(<span class="hl-str">"speed_kmh"</span>),
+  F.<span class="hl-fn">count</span>(<span class="hl-str">"vehicle_id"</span>)
+)</div>
+      </div>
+      <div id="wm-explain" class="tab-panel">
+        <div style="font-size:11px;line-height:1.8;color:var(--text)">
+          <p style="margin-bottom:10px"><span style="color:var(--accent)">withWatermark("event_time", "5 minutes")</span> tells Spark to hold window state open for 5 extra minutes after the maximum seen event timestamp.</p>
+          <p style="margin-bottom:10px">This absorbs late-arriving sensor messages (network delay, reconnects) without keeping state forever.</p>
+          <p>Events arriving <strong>after</strong> the watermark are silently dropped in <code>append</code> mode. Route them to a separate late_events Delta table for compliance.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">🔁 Checkpointing <span class="badge badge-green">FAULT TOLERANCE</span></div>
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab(this,'ck','code')">Pipeline Code</button>
+        <button class="tab" onclick="switchTab(this,'ck','explain')">Explained</button>
+      </div>
+      <div id="ck-code" class="tab-panel active">
+        <div class="code-block"><span class="hl-cmt"># Every sink has its own checkpoint.</span>
+<span class="hl-cmt"># On restart, Spark replays from last</span>
+<span class="hl-cmt"># committed Kafka offset automatically.</span>
+
+(
+  agg_df
+  .<span class="hl-fn">writeStream</span>
+  .<span class="hl-fn">format</span>(<span class="hl-str">"delta"</span>)
+  .<span class="hl-fn">outputMode</span>(<span class="hl-str">"append"</span>)
+  .<span class="hl-fn">option</span>(
+    <span class="hl-str">"checkpointLocation"</span>,
+    <span class="hl-str">"s3a://sw/ckpt/gold_agg"</span>
+  )
+  .<span class="hl-fn">start</span>(
+    <span class="hl-str">"s3a://sw/delta/gold/agg"</span>
+  )
+)</div>
+      </div>
+      <div id="ck-explain" class="tab-panel">
+        <div style="font-size:11px;line-height:1.8;color:var(--text)">
+          <p style="margin-bottom:10px">Checkpoint stores: committed Kafka offsets, watermark state, window state — all in S3/DBFS.</p>
+          <p style="margin-bottom:10px">On cluster restart, Spark reads the checkpoint and <strong>continues exactly where it left off</strong>, providing at-least-once guarantees (exactly-once with Delta's idempotent writes).</p>
+          <p>Each streaming query gets its own <code>checkpointLocation</code> so they don't interfere.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">🎯 Anomaly Detection <span class="badge badge-red">REAL-TIME</span></div>
+      <div class="code-block"><span class="hl-cmt"># 4 anomaly types detected in-stream</span>
+
+alerts = (
+  speed_alerts      <span class="hl-cmt"># > 130 km/h</span>
+  .<span class="hl-fn">union</span>(detour_alerts)  <span class="hl-cmt"># status=DETOUR</span>
+  .<span class="hl-fn">union</span>(engine_alerts) <span class="hl-cmt"># temp > 105°C</span>
+  .<span class="hl-fn">union</span>(fuel_alerts)   <span class="hl-cmt"># fuel < 10%</span>
+  .<span class="hl-fn">withColumn</span>(<span class="hl-str">"severity"</span>,
+    F.<span class="hl-fn">when</span>(
+      col(<span class="hl-str">"alert_type"</span>).<span class="hl-fn">isin</span>(
+        <span class="hl-str">"ENGINE_OVERHEAT"</span>,
+        <span class="hl-str">"FUEL_CRITICAL"</span>
+      ), <span class="hl-str">"HIGH"</span>
+    ).<span class="hl-fn">when</span>(
+      col(<span class="hl-str">"alert_type"</span>) == <span class="hl-str">"SPEED_SPIKE"</span>,
+      <span class="hl-str">"MEDIUM"</span>
+    ).<span class="hl-fn">otherwise</span>(<span class="hl-str">"LOW"</span>)
+  )
+)</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">💾 Multi-Sink Output <span class="badge badge-purple">DELTA + KAFKA</span></div>
+      <div class="code-block"><span class="hl-cmt"># 6 concurrent streaming queries</span>
+<span class="hl-cmt"># each with independent checkpoint</span>
+
+queries = [
+  <span class="hl-cmt"># Silver: all events</span>
+  <span class="hl-fn">sink_silver_delta</span>(parsed_df),
+
+  <span class="hl-cmt"># Gold: window aggregations</span>
+  <span class="hl-fn">sink_gold_agg_delta</span>(agg_5min),
+  <span class="hl-fn">sink_gold_agg_delta</span>(agg_10min),
+
+  <span class="hl-cmt"># Gold: alert history</span>
+  <span class="hl-fn">sink_alerts_delta</span>(alerts_df),
+
+  <span class="hl-cmt"># Kafka → FastAPI</span>
+  <span class="hl-fn">sink_agg_kafka</span>(agg_5min),
+  <span class="hl-fn">sink_alerts_kafka</span>(alerts_df),
+]
+
+<span class="hl-kw">for</span> q <span class="hl-kw">in</span> queries:
+  q.<span class="hl-fn">awaitTermination</span>()</div>
+    </div>
+
+  </div>
+
+  <!-- Live speed chart -->
+  <div class="chart-card">
+    <div class="section-title">Live Route Telemetry (Simulated)</div>
+    <div class="chart-inner">
+      <div class="chart-header">
+        <div class="chart-title">Avg Speed per Route · 5-min Windows</div>
+        <div class="chart-legend">
+          <div class="legend-item"><div class="legend-dot" style="background:#00d4ff"></div>SP→GRU</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#00ff88"></div>SP→ABC</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#ffaa00"></div>SP→Santos</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#8855ff"></div>SP→Campinas</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#ff3355"></div>SP→SJC</div>
+        </div>
+      </div>
+      <svg class="chart" id="speedChart" viewBox="0 0 800 180" preserveAspectRatio="none">
+        <g class="chart-grid" id="chartGrid"></g>
+        <g id="chartLines"></g>
+        <g class="chart-axis" id="chartAxis"></g>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Alert feed -->
+  <div class="alerts-section">
+    <div class="section-title">Alert Feed (Simulated SSE stream)</div>
+    <div class="alerts-list" id="alertsFeed"></div>
+  </div>
+
+  <!-- Features -->
+  <div class="section-title" style="margin-top:32px">Key Engineering Concepts Demonstrated</div>
+  <div class="feature-grid">
+    <div class="feature-card">
+      <div class="feature-icon">⏱️</div>
+      <div class="feature-title">Late Data & Watermarks</div>
+      <div class="feature-desc">5% of events arrive up to 5 minutes late (network delay simulation). Spark's watermark absorbs these, emitting windows only after the watermark passes — no dropped data within tolerance.</div>
+      <div class="feature-tag"><span class="badge badge-amber">withWatermark</span></div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🔁</div>
+      <div class="feature-title">Exactly-Once Checkpointing</div>
+      <div class="feature-desc">Every streaming query writes offsets and state to S3. On any failure, Spark resumes from the exact Kafka offset, combined with Delta Lake's transactional writes for end-to-end exactly-once.</div>
+      <div class="feature-tag"><span class="badge badge-green">checkpointLocation</span></div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🪟</div>
+      <div class="feature-title">Tumbling + Sliding Windows</div>
+      <div class="feature-desc">Simultaneous 5-min tumbling windows (non-overlapping KPIs) and 10-min sliding windows with 5-min slide (smoother trend lines for dashboards).</div>
+      <div class="feature-tag"><span class="badge badge-blue">F.window()</span></div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🔷</div>
+      <div class="feature-title">Delta Lake Medallion</div>
+      <div class="feature-desc">Silver (parsed events, partitioned by dt/hour) → Gold (aggregations + alerts). Z-ORDER on vehicle_id and route_id cuts query scan time by 10–50× on large tables.</div>
+      <div class="feature-tag"><span class="badge badge-purple">ZORDER BY</span></div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">📡</div>
+      <div class="feature-title">Multi-Sink Architecture</div>
+      <div class="feature-desc">6 parallel streaming queries write simultaneously to Delta Lake (silver + gold layers) and back to Kafka topics consumed by the FastAPI service — all from one pipeline run.</div>
+      <div class="feature-tag"><span class="badge badge-red">6 sinks</span></div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🚨</div>
+      <div class="feature-title">SSE Real-Time Alerts</div>
+      <div class="feature-desc">FastAPI consumes fleet.alerts via aiokafka and fans out to all connected browsers using Server-Sent Events. Zero polling, sub-second latency from sensor to UI alert.</div>
+      <div class="feature-tag"><span class="badge badge-amber">SSE / aiokafka</span></div>
+    </div>
+  </div>
+
+  <!-- File tree -->
+  <div class="section-title" style="margin-top:32px">Project Structure</div>
+  <div class="filetree">
+<span class="ft-dir">streamwise-mobility/</span>
+├── <span class="ft-dir">producer/</span>
+│   ├── <span class="ft-file">producer.py</span>      <span class="ft-desc">← Fleet telemetry simulator (50 vehicles, 5 routes)</span>
+│   ├── <span class="ft-file">requirements.txt</span>
+│   └── <span class="ft-file">Dockerfile</span>
+├── <span class="ft-dir">streaming/</span>
+│   └── <span class="ft-file">pipeline.py</span>      <span class="ft-desc">← Spark Structured Streaming (watermark, windows, anomalies)</span>
+├── <span class="ft-dir">api/</span>
+│   ├── <span class="ft-file">main.py</span>          <span class="ft-desc">← FastAPI: SSE alerts, KPI routes, Prometheus metrics</span>
+│   ├── <span class="ft-file">requirements.txt</span>
+│   └── <span class="ft-file">Dockerfile</span>
+├── <span class="ft-dir">notebooks/</span>
+│   └── <span class="ft-file">delta_setup_and_queries.py</span>  <span class="ft-desc">← Databricks: DDL, Z-ORDER, time-travel</span>
+├── <span class="ft-dir">docker/</span>
+│   └── <span class="ft-file">docker-compose.yml</span>  <span class="ft-desc">← Redpanda + Console + MinIO + API + Producer</span>
+└── <span class="ft-file">Makefile</span>             <span class="ft-desc">← make up / make spark-local / make consume-alerts</span>
+  </div>
+
+</div>
+
+<script>
+// ── Tab switching ─────────────────────────────────────────────────────────────
+function switchTab(btn, group, tab) {
+  document.querySelectorAll(`[id^="${group}-"]`).forEach(p => p.classList.remove('active'));
+  btn.parentElement.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(`${group}-${tab}`).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── Simulated KPI updates ─────────────────────────────────────────────────────
+const routes = [
+  { id:'RT-SP-GRU-01', speedBase:80, color:'#00d4ff' },
+  { id:'RT-SP-ABC-02', speedBase:60, color:'#00ff88' },
+  { id:'RT-SP-STS-03', speedBase:90, color:'#ffaa00' },
+  { id:'RT-SP-CMP-04', speedBase:100,color:'#8855ff' },
+  { id:'RT-SP-SJC-05', speedBase:110,color:'#ff3355' },
+];
+
+const windowCount = 12;
+const speedHistory = routes.map(r => {
+  const arr = [];
+  for(let i=0;i<windowCount;i++) arr.push(r.speedBase + (Math.random()-0.5)*25);
+  return arr;
+});
+
+let alertCount = 0;
+let totalMsgs  = 0;
+
+function renderChart() {
+  const svg    = document.getElementById('speedChart');
+  const W=800, H=180, padL=30, padR=10, padT=10, padB=25;
+  const iW = W - padL - padR;
+  const iH = H - padT - padB;
+
+  // Grid
+  let grid = '';
+  for(let i=0;i<=4;i++) {
+    const y = padT + (iH/4)*i;
+    grid += `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="#0f2040" stroke-width="1"/>`;
+  }
+  document.getElementById('chartGrid').innerHTML = grid;
+
+  // Axis labels
+  let axisHtml = '';
+  const allVals = speedHistory.flat();
+  const minV = 20, maxV = 140;
+  for(let i=0;i<=4;i++) {
+    const v = Math.round(minV + (maxV-minV)*(1-i/4));
+    const y = padT + (iH/4)*i;
+    axisHtml += `<text x="${padL-4}" y="${y+3}" text-anchor="end">${v}</text>`;
+  }
+  document.getElementById('chartAxis').innerHTML = axisHtml;
+
+  // Lines
+  let linesHtml = '';
+  speedHistory.forEach((hist, ri) => {
+    const pts = hist.map((v, i) => {
+      const x = padL + (i/(windowCount-1))*iW;
+      const y = padT + iH - ((v-minV)/(maxV-minV))*iH;
+      return `${x},${y}`;
+    }).join(' ');
+
+    const apts = hist.map((v,i) => {
+      const x = padL + (i/(windowCount-1))*iW;
+      const y = padT + iH - ((v-minV)/(maxV-minV))*iH;
+      return `${x},${y}`;
+    });
+    const areaPts = `${padL},${padT+iH} ${apts.join(' ')} ${padL+iW},${padT+iH}`;
+
+    linesHtml += `
+      <polygon points="${areaPts}" fill="${routes[ri].color}" opacity="0.08"/>
+      <polyline class="chart-line" points="${pts}" stroke="${routes[ri].color}" stroke-width="2.5"/>
+      <circle cx="${padL + iW}" cy="${padT + iH - ((hist[windowCount-1]-minV)/(maxV-minV))*iH}" r="4" fill="${routes[ri].color}"/>
+    `;
+  });
+  document.getElementById('chartLines').innerHTML = linesHtml;
+}
+
+function updateKPIs() {
+  totalMsgs += 50 + Math.floor(Math.random()*20);
+  const mps = 95 + Math.floor(Math.random()*15);
+  const avgSpeed = Math.round(speedHistory.flat().reduce((a,b)=>a+b,0) / speedHistory.flat().length);
+  const lag = 8 + Math.floor(Math.random()*12);
+
+  document.getElementById('kpiMps').textContent    = mps;
+  document.getElementById('kpiSpeed').textContent  = avgSpeed;
+  document.getElementById('kpiAlerts').textContent = alertCount;
+  document.getElementById('kpiLag').textContent    = lag;
+}
+
+function tickChart() {
+  speedHistory.forEach((hist, ri) => {
+    hist.shift();
+    const base = routes[ri].speedBase;
+    hist.push(Math.max(20, Math.min(135, base + (Math.random()-0.5)*30)));
+  });
+  renderChart();
+  updateKPIs();
+}
+
+// ── Alert simulation ───────────────────────────────────────────────────────────
+const alertTypes = [
+  { type:'SPEED_SPIKE',     icon:'⚡', sev:'MEDIUM', sevColor:'#ffaa00', sevBg:'rgba(255,170,0,.15)' },
+  { type:'DETOUR',          icon:'🔀', sev:'LOW',    sevColor:'#00d4ff', sevBg:'rgba(0,212,255,.15)' },
+  { type:'ENGINE_OVERHEAT', icon:'🌡️', sev:'HIGH',   sevColor:'#ff3355', sevBg:'rgba(255,51,85,.15)' },
+  { type:'FUEL_CRITICAL',   icon:'⛽', sev:'HIGH',   sevColor:'#ff3355', sevBg:'rgba(255,51,85,.15)' },
+];
+
+const vehicles = Array.from({length:50}, (_,i)=>`VH-${String(i+1).padStart(3,'0')}`);
+
+function pushAlert() {
+  if(Math.random() > 0.4) return;
+  const atype   = alertTypes[Math.floor(Math.random()*alertTypes.length)];
+  const vehicle = vehicles[Math.floor(Math.random()*vehicles.length)];
+  const route   = routes[Math.floor(Math.random()*routes.length)];
+  const now     = new Date().toLocaleTimeString('pt-BR');
+
+  const descriptions = {
+    SPEED_SPIKE:     `Vehicle ${vehicle} at ${(130+Math.random()*20).toFixed(0)} km/h on ${route.id}`,
+    DETOUR:          `Vehicle ${vehicle} deviated from route ${route.id}`,
+    ENGINE_OVERHEAT: `Engine temp ${(105+Math.random()*8).toFixed(1)}°C on vehicle ${vehicle}`,
+    FUEL_CRITICAL:   `Fuel at ${(3+Math.random()*7).toFixed(1)}% on vehicle ${vehicle}`,
+  };
+
+  const feed = document.getElementById('alertsFeed');
+  const item = document.createElement('div');
+  item.className = 'alert-item';
+  item.innerHTML = `
+    <span class="alert-icon">${atype.icon}</span>
+    <div class="alert-body">
+      <div class="alert-title">${atype.type.replace('_',' ')}</div>
+      <div class="alert-detail">${descriptions[atype.type]}</div>
+    </div>
+    <span class="alert-sev" style="color:${atype.sevColor};background:${atype.sevBg};border:1px solid ${atype.sevColor}30">${atype.sev}</span>
+    <span class="alert-time">${now}</span>
+  `;
+  feed.insertBefore(item, feed.firstChild);
+
+  // Cap at 8 visible
+  while(feed.children.length > 8) feed.removeChild(feed.lastChild);
+
+  alertCount++;
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+renderChart();
+updateKPIs();
+
+setInterval(tickChart, 3000);
+setInterval(pushAlert, 1800);
+</script>
+</body>
+</html>
